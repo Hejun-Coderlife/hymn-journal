@@ -151,7 +151,9 @@ td.bal{font-weight:600}
 #q, #amin, #amax { height: 38px; border: 1px solid var(--line-2); border-radius: 0; outline: none; color: var(--ink); font-size: 13px; }
 #q { flex: 1 1 180px; min-width: 0; padding: 0 12px; }
 .amt { display: flex; align-items: center; gap: 4px; color: var(--t3); }
-#amin, #amax { width: 84px; padding: 0 8px; }
+#amin, #amax { width: 96px; padding: 0 8px 0 22px; }
+.yuan { position: relative; display: flex; }
+.yuan::before { content: '¥'; position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--t2); font-size: 13px; pointer-events: none; }
 #q:focus, #amin:focus, #amax:focus { border-color: var(--acc); }
 #q:disabled, #amin:disabled, #amax:disabled { background: var(--paper); }
 #fseg > a { padding: 0 9px; }
@@ -217,7 +219,7 @@ mark { background: #F8DDE1; color: inherit; }
   <section class="stage">
     <div class="find">
       <input type="text" id="q" placeholder="搜摘要、户名、表名…" title="空格隔开可同时搜多个" autocomplete="off" disabled>
-      <div class="amt"><input type="text" id="amin" inputmode="decimal" placeholder="最低金额" autocomplete="off" disabled>—<input type="text" id="amax" inputmode="decimal" placeholder="最高金额" autocomplete="off" disabled></div>
+      <div class="amt"><span class="yuan"><input type="text" id="amin" inputmode="decimal" placeholder="最低金额" autocomplete="off" disabled></span>—<span class="yuan"><input type="text" id="amax" inputmode="decimal" placeholder="最高金额" autocomplete="off" disabled></span></div>
       <span id="fseg"></span>
       <button id="q-x" hidden>清空</button>
     </div>
