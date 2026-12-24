@@ -153,6 +153,12 @@ td.bal{font-weight:600}
 .find input:disabled { background: var(--paper); }
 .find button { width: 72px; border: 1px solid var(--line-2); background: #fff; cursor: pointer; font-size: 13px; color: var(--t2); }
 .find button:hover { border-color: var(--acc); color: var(--acc); }
+.cond { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; margin-top: 10px; font-size: 13px; color: var(--t3); }
+.cond > div { display: flex; align-items: center; gap: 8px; }
+.cond input[type=text] { width: 116px; height: 38px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 0; outline: none; color: var(--ink); font-size: 13px; }
+.cond input[type=text]:focus { border-color: var(--acc); }
+.cond input:disabled { background: var(--paper); }
+#fseg.off { opacity: .5; pointer-events: none; }
 .find button[hidden], #found[hidden], #overview[hidden] { display: none; }
 #found-sum { font-size: 13px; color: var(--t2); margin: 12px 0 0; }
 .found-body { overflow: auto; max-height: calc(100vh - 230px); border-bottom: 1px solid var(--line-2); }
@@ -213,6 +219,10 @@ mark { background: #F8DDE1; color: inherit; }
     <div class="find">
       <input type="text" id="q" placeholder="搜索全部记录：摘要、金额、日期、户名、表名…（空格隔开可同时搜多个）" autocomplete="off" disabled>
       <button id="q-x" hidden>清空</button>
+    </div>
+    <div class="cond">
+      <div>金额<input type="text" id="amin" inputmode="decimal" placeholder="最低" autocomplete="off" disabled>—<input type="text" id="amax" inputmode="decimal" placeholder="最高" autocomplete="off" disabled></div>
+      <div>日期<span id="fseg"></span></div>
     </div>
     <div id="found" hidden>
       <div id="found-sum"></div>
@@ -417,14 +427,31 @@ function mark(text, ts) {
 const COLS = [['name', '表名'], ['d', '日期'], ['s', '摘要'], ['inc', '收入', 1], ['exp', '支出', 1], ['acc', '对方户名'], ['r', '原表行号', 1]];
 let SORT = { k: 'd', dir: -1 };
 const amt = v => v == null ? '' : v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+// 金额区间 / 日期区间（2026-12-24 出纳要：和关键字同时满足）。日期一档都不亮 = 全部日期
+let FP = { p: '', from: '', to: '' };
+const firstDay = () => { let m = Infinity; for (const sh of SHEETS) for (const x of sh.rows) if (x.d < m) m = x.d; return m === Infinity ? null : isoOf(m); };
+const fseg = HY.rangeSeg($('#fseg'), { first: firstDay, onPick: (p, from, to) => {
+  FP = p !== 'custom' && p === FP.p ? { p: '', from: '', to: '' } : { p, from, to };   // 再点一次亮着的那档 = 取消
+  fseg.show(FP.p, FP.from, FP.to); drawFound(); persist();
+} });
+const amtOf = id => { const t = $(id).value.replace(/[,，\s¥￥元]/g, ''); const v = t === '' ? NaN : Number(t); return isFinite(v) ? Math.abs(v) : null; };
 function drawFound() {
-  const q = $('#q').value.trim(), on = !!q && SHEETS.length > 0;
-  $('#q').disabled = !SHEETS.length;
-  $('#q-x').hidden = !$('#q').value;
+  const q = $('#q').value.trim(), lo = amtOf('#amin'), hi = amtOf('#amax'), byAmt = lo != null || hi != null;
+  const g = FP.p ? (r => [fromIso(r.from), fromIso(r.to)])(HY.periodRange(FP.p, FP.from, FP.to, firstDay())) : null;
+  const typed = !!($('#q').value || $('#amin').value || $('#amax').value || FP.p);
+  const on = !!(q || byAmt || g) && SHEETS.length > 0;
+  $('#q').disabled = $('#amin').disabled = $('#amax').disabled = !SHEETS.length;
+  $('#fseg').classList.toggle('off', !SHEETS.length);
+  $('#q-x').hidden = !typed;
   $('#found').hidden = !on; $('#overview').hidden = on;
   if (!on) return;
   const ts = terms(q), rs = [];
-  for (const [si, sh] of SHEETS.entries()) for (const list of [sh.rows, sh.skipped]) for (const x of list) if (hit(hayOf(x, sh.name), ts)) rs.push({ ...x, name: sh.name, si });
+  for (const [si, sh] of SHEETS.entries()) for (const list of [sh.rows, sh.skipped]) for (const x of list) {
+    if (g && !(x.d != null && x.d >= g[0] && x.d <= g[1])) continue;
+    // 收入或支出任一个落在区间里就算；红字（负数）按数值大小比
+    if (byAmt && ![x.inc, x.exp].some(v => v != null && (lo == null || Math.abs(v) >= lo - .001) && (hi == null || Math.abs(v) <= hi + .001))) continue;
+    if (hit(hayOf(x, sh.name), ts)) rs.push({ ...x, name: sh.name, si });
+  }
   const { k, dir } = SORT;
   rs.sort((a, b) => {
     const va = a[k], vb = b[k], na = va == null || va === '', nb = vb == null || vb === '';
@@ -432,7 +459,8 @@ function drawFound() {
     return (typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), 'zh-CN')) * dir;
   });
   const LIM = 1000, inc = rs.reduce((a, x) => a + (x.why ? 0 : x.inc || 0), 0), exp = rs.reduce((a, x) => a + (x.why ? 0 : x.exp || 0), 0);
-  $('#found-sum').textContent = `搜到 ${rs.length.toLocaleString()} 条 · 收入 ${money(inc)} · 支出 ${money(exp)}（搜的是全部日期、全部表）` + (rs.length > LIM ? ` · 只显示前 ${LIM} 条，多输几个字缩小范围` : '');
+  $('#found-sum').textContent = `搜到 ${rs.length.toLocaleString()} 条 · 收入 ${money(inc)} · 支出 ${money(exp)}（${g ? showOf(g[0]) + ' 至 ' + showOf(g[1]) : '全部日期'}、全部表）`
+    + (lo != null && hi != null && lo > hi ? ' · 最低金额比最高金额大，改一下' : '') + (rs.length > LIM ? ` · 只显示前 ${LIM} 条，多输几个字缩小范围` : '');
   $('#found-head').innerHTML = '<tr>' + COLS.map(([key, t, n]) => `<th data-k="${key}" class="${n ? 'num ' : ''}${key === k ? 'on' : ''}">${t}${key === k ? (dir > 0 ? ' ↑' : ' ↓') : ''}</th>`).join('') + '</tr>';
   $('#found-tb').innerHTML = rs.length ? rs.slice(0, LIM).map(x => `<tr data-s="${x.si}" data-r="${x.r}" title="点开看这笔在账单里的位置">
     <td style="white-space:nowrap">${mark(x.name, ts)}</td><td style="white-space:nowrap">${x.d == null ? '' : mark(showOf(x.d), ts)}</td>
@@ -449,8 +477,8 @@ function drawFound() {
   $('.found-body').scrollTop = 0;
 }
 let findT = 0;
-$('#q').oninput = () => { clearTimeout(findT); findT = setTimeout(() => { drawFound(); persist(); }, 150); };
-$('#q-x').onclick = () => { $('#q').value = ''; drawFound(); persist(); $('#q').focus(); };
+$('#q').oninput = $('#amin').oninput = $('#amax').oninput = () => { clearTimeout(findT); findT = setTimeout(() => { drawFound(); persist(); }, 150); };
+$('#q-x').onclick = () => { $('#q').value = $('#amin').value = $('#amax').value = ''; FP = { p: '', from: '', to: '' }; fseg.close(); fseg.show('', '', ''); drawFound(); persist(); $('#q').focus(); };
 
 /* ---------- 预览 ---------- */
 function render() {
@@ -693,7 +721,7 @@ function persist() {
   if (!READY) return;
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    kv('settings', { DATE, MODE, SUMON, d1: $('#d1').value, d2: $('#d2').value, q: $('#q').value, off: SHEETS.filter(s => !s.on).map(s => s.name) });
+    kv('settings', { DATE, MODE, SUMON, d1: $('#d1').value, d2: $('#d2').value, q: $('#q').value, amin: $('#amin').value, amax: $('#amax').value, fp: FP, off: SHEETS.filter(s => !s.on).map(s => s.name) });
     if (lastData !== SHEETS) { lastData = SHEETS; kv('data', FILE ? { FILE, SHEETS: SHEETS.map(({ name, rows, skipped, open }) => ({ name, rows, skipped, open })) } : null); }
   }, 200);
 }
@@ -705,6 +733,8 @@ $('#clear').onclick = () => { SHEETS = []; FILE = null; showFile(); say(''); ren
   if (st) {
     DATE = st.DATE || 'all'; MODE = st.MODE || 'split'; SUMON = st.SUMON !== false;
     $('#d1').value = st.d1 || ''; $('#d2').value = st.d2 || ''; $('#q').value = st.q || '';
+    $('#amin').value = st.amin || ''; $('#amax').value = st.amax || '';
+    if (st.fp) { FP = st.fp; fseg.show(FP.p, FP.from, FP.to); }
     SHEETS.forEach(s => s.on = !(st.off || []).includes(s.name));
     document.querySelectorAll('#seg-date button').forEach(x => x.classList.toggle('on', x.dataset.v === DATE));
     document.querySelectorAll('#seg-mode button').forEach(x => x.classList.toggle('on', x.dataset.v === MODE));

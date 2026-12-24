@@ -2,7 +2,7 @@
 import base64, pathlib
 d = pathlib.Path(__file__).parent
 html = (d / 'src.html').read_text(encoding='utf-8')
-libs = '\n'.join((d / 'vendor' / f).read_text(encoding='utf-8') for f in ['xlsx.full.min.js', 'exceljs.min.js', 'jszip.min.js'])
+libs = '\n'.join((d / 'vendor' / f).read_text(encoding='utf-8') for f in ['xlsx.full.min.js', 'exceljs.min.js', 'jszip.min.js', 'rangeseg.js'])
 logo = 'data:image/png;base64,' + base64.b64encode((d / 'logo-ink.png').read_bytes()).decode()
 import datetime
 ver = datetime.datetime.now().strftime('%Y.%m.%d %H:%M')   # 页面右上角显示，刷新后对一下就知道是不是新版
