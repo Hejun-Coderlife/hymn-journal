@@ -164,6 +164,8 @@ td.bal{font-weight:600}
 .found-body td.sm { min-width: 220px; }
 .found-body .extra { color: var(--t3); font-size: 11.5px; }
 mark { background: #F8DDE1; color: inherit; }
+#found-tb tr[data-r] { cursor: pointer; }
+.pv-body tr.target td { background: #F8DDE1; box-shadow: inset 0 1px var(--acc), inset 0 -1px var(--acc); }
 </style>
 </head>
 <body>
@@ -422,7 +424,7 @@ function drawFound() {
   $('#found').hidden = !on; $('#overview').hidden = on;
   if (!on) return;
   const ts = terms(q), rs = [];
-  for (const sh of SHEETS) for (const list of [sh.rows, sh.skipped]) for (const x of list) if (hit(hayOf(x, sh.name), ts)) rs.push({ ...x, name: sh.name });
+  for (const [si, sh] of SHEETS.entries()) for (const list of [sh.rows, sh.skipped]) for (const x of list) if (hit(hayOf(x, sh.name), ts)) rs.push({ ...x, name: sh.name, si });
   const { k, dir } = SORT;
   rs.sort((a, b) => {
     const va = a[k], vb = b[k], na = va == null || va === '', nb = vb == null || vb === '';
@@ -432,12 +434,13 @@ function drawFound() {
   const LIM = 1000, inc = rs.reduce((a, x) => a + (x.why ? 0 : x.inc || 0), 0), exp = rs.reduce((a, x) => a + (x.why ? 0 : x.exp || 0), 0);
   $('#found-sum').textContent = `搜到 ${rs.length.toLocaleString()} 条 · 收入 ${money(inc)} · 支出 ${money(exp)}（搜的是全部日期、全部表）` + (rs.length > LIM ? ` · 只显示前 ${LIM} 条，多输几个字缩小范围` : '');
   $('#found-head').innerHTML = '<tr>' + COLS.map(([key, t, n]) => `<th data-k="${key}" class="${n ? 'num ' : ''}${key === k ? 'on' : ''}">${t}${key === k ? (dir > 0 ? ' ↑' : ' ↓') : ''}</th>`).join('') + '</tr>';
-  $('#found-tb').innerHTML = rs.length ? rs.slice(0, LIM).map(x => `<tr>
+  $('#found-tb').innerHTML = rs.length ? rs.slice(0, LIM).map(x => `<tr data-s="${x.si}" data-r="${x.r}" title="点开看这笔在账单里的位置">
     <td style="white-space:nowrap">${mark(x.name, ts)}</td><td style="white-space:nowrap">${x.d == null ? '' : mark(showOf(x.d), ts)}</td>
     <td class="sm">${mark(x.s, ts)}${x.x ? `<div class="extra">${mark(x.x, ts)}</div>` : ''}${x.why ? `<div class="warn">${x.why}，不会导出</div>` : ''}</td>
     <td class="num">${mark(amt(x.inc), ts)}</td><td class="num">${mark(amt(x.exp), ts)}</td>
     <td>${mark(x.acc || '', ts)}</td><td class="num">${x.r}</td></tr>`).join('')
     : '<tr><td colspan="7" class="empty">没有搜到</td></tr>';
+  $('#found-tb').querySelectorAll('tr[data-r]').forEach(tr => tr.onclick = () => openPv(+tr.dataset.s, +tr.dataset.r));
   $('#found-head').querySelectorAll('th').forEach(th => th.onclick = () => {
     const key = th.dataset.k;
     SORT = { k: key, dir: SORT.k === key ? -SORT.dir : ['d', 'inc', 'exp'].includes(key) ? -1 : 1 };
@@ -620,8 +623,11 @@ $('#go').onclick = async () => {
 };
 
 /* ---------- 点表名预览：导出后日记账的样子 ---------- */
-let PV = -1;
-function openPv(i) { PV = i; $('#pv-q').value = ''; $('#pv').hidden = false; document.body.style.overflow = 'hidden'; drawPv(); }
+let PV = -1, AT = null;   // AT：从搜索结果点进来时，要定位的原表行号
+function openPv(i, r) {
+  PV = i; AT = r ?? null; $('#pv-q').value = ''; $('#pv').hidden = false; document.body.style.overflow = 'hidden'; drawPv();
+  const t = $('#pv-tb tr.target'); if (t) { const b = $('.pv-body'); b.scrollTop += t.getBoundingClientRect().top - b.getBoundingClientRect().top - (b.clientHeight - t.offsetHeight) / 2; }
+}
 function closePv() { PV = -1; $('#pv').hidden = true; document.body.style.overflow = ''; }
 const PV_HEAD = '<tr><th class="no">#</th><th>日期</th><th>摘要</th><th class="num">收入（贷方）</th><th class="num">支出（借方）</th><th>余额</th><th>对方户名</th><th>备注</th><th>凭证模板编号</th></tr>';
 function drawSumPv() {
@@ -641,22 +647,23 @@ function drawSumPv() {
 }
 function drawPv() {
   if (PV === 'sum') return drawSumPv();
-  $('#pv-head').innerHTML = PV_HEAD;
+  $('#pv-head').innerHTML = AT != null ? PV_HEAD.replace('>#<', '>原行<') : PV_HEAD;
   const sh = SHEETS[PV]; if (!sh) return;
-  const all = pick(sh), q = $('#pv-q').value.trim().toLowerCase();
+  const q = $('#pv-q').value.trim().toLowerCase(), jump = AT != null;
+  const all = jump ? [...sh.rows, ...sh.skipped].sort((a, b) => a.r - b.r) : pick(sh);
   const rs = q ? all.filter(x => hit(hayOf(x, sh.name), terms(q))) : all;
-  const g = range();
+  const g = jump ? null : range();
   $('#pv-t').textContent = sh.name;
   $('#pv-sub').textContent = `${g ? showOf(g[0]) + ' 至 ' + showOf(g[1]) : '全部记录'} · ${all.length.toLocaleString()} 笔${sh.on ? '' : ' · 未勾选，不会导出'}`;
   const cell = v => v == null ? '' : v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
-  const LIM = 3000, show = rs.slice(0, LIM);
-  $('#pv-tb').innerHTML = show.length ? show.map((x, k) => `<tr>
-    <td class="no">${k + 1}</td><td class="num" style="text-align:left">${showOf(x.d).replaceAll('.', '/').replace(/\/0/g, '/')}</td>
-    <td class="sm">${esc(x.s)}</td>
+  const LIM = jump ? Infinity : 3000, show = rs.slice(0, LIM);
+  $('#pv-tb').innerHTML = show.length ? show.map((x, k) => `<tr class="${x.r === AT ? 'target' : ''}">
+    <td class="no">${jump ? x.r : k + 1}</td><td class="num" style="text-align:left">${x.d == null ? '' : showOf(x.d).replaceAll('.', '/').replace(/\/0/g, '/')}</td>
+    <td class="sm">${esc(x.s)}${x.why ? ` <span class="warn">${x.why}，不会导出</span>` : ''}</td>
     <td class="num ${odd(x.inc) ? 'hl' : ''}">${cell(x.inc)}</td><td class="num ${odd(x.exp) ? 'hl' : ''}">${cell(x.exp)}</td>
     <td></td><td class="${x.acc ? '' : 'mute'}">${x.acc ? esc(x.acc) : ''}</td><td></td><td></td></tr>`).join('')
     : `<tr><td colspan="9" class="empty">${q ? '没有搜到' : '区间内没有记录'}</td></tr>`;
-  const inc = rs.reduce((a, x) => a + (x.inc || 0), 0), exp = rs.reduce((a, x) => a + (x.exp || 0), 0);
+  const inc = rs.reduce((a, x) => a + (x.why ? 0 : x.inc || 0), 0), exp = rs.reduce((a, x) => a + (x.why ? 0 : x.exp || 0), 0);
   $('#pv-foot').textContent = `${q ? `搜到 ${rs.length.toLocaleString()} 笔 · ` : ''}收入 ${money(inc)} · 支出 ${money(exp)}` + (rs.length > LIM ? ` · 只显示前 ${LIM} 笔，导出不受影响` : '');
   $('.pv-body').scrollTop = 0;
 }
