@@ -146,20 +146,19 @@
 .sumrow{background:#faf6f7}.sumrow .nm{font-weight:700}.nm small.tag{margin-left:8px;font-size:11px;font-weight:400;color:#a08a90}
 td.bal{font-weight:600}
 .top .ver{margin-left:auto;font-size:11px;color:#b3aca0;letter-spacing:.05em}   /* 版本号：build.py 打包时写入，看得出刷新后是不是新版 */
-/* 全局搜索 */
-.find { display: flex; gap: 8px; }
-.find input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 0; outline: none; font-size: 14px; }
-.find input:focus { border-color: var(--acc); }
-.find input:disabled { background: var(--paper); }
-.find button { width: 72px; border: 1px solid var(--line-2); background: #fff; cursor: pointer; font-size: 13px; color: var(--t2); }
-.find button:hover { border-color: var(--acc); color: var(--acc); }
-.cond { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; margin-top: 10px; font-size: 13px; color: var(--t3); }
-.cond > div { display: flex; align-items: center; gap: 8px; }
-.cond input[type=text] { width: 116px; height: 38px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 0; outline: none; color: var(--ink); font-size: 13px; }
-.cond input[type=text]:focus { border-color: var(--acc); }
-.cond input:disabled { background: var(--paper); }
+/* 全局搜索：关键字、金额、日期、清空排成一行，窗口太窄才换行 */
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#q, #amin, #amax { height: 38px; border: 1px solid var(--line-2); border-radius: 0; outline: none; color: var(--ink); font-size: 13px; }
+#q { flex: 1 1 180px; min-width: 0; padding: 0 12px; }
+.amt { display: flex; align-items: center; gap: 4px; color: var(--t3); }
+#amin, #amax { width: 84px; padding: 0 8px; }
+#q:focus, #amin:focus, #amax:focus { border-color: var(--acc); }
+#q:disabled, #amin:disabled, #amax:disabled { background: var(--paper); }
+#fseg > a { padding: 0 9px; }
 #fseg.off { opacity: .5; pointer-events: none; }
-.find button[hidden], #found[hidden], #overview[hidden] { display: none; }
+#q-x { height: 38px; padding: 0 12px; border: 1px solid var(--line-2); background: #fff; cursor: pointer; font-size: 13px; color: var(--t2); }
+#q-x:hover { border-color: var(--acc); color: var(--acc); }
+#q-x[hidden], #found[hidden], #overview[hidden] { display: none; }
 #found-sum { font-size: 13px; color: var(--t2); margin: 12px 0 0; }
 .found-body { overflow: auto; max-height: calc(100vh - 230px); border-bottom: 1px solid var(--line-2); }
 .found-body table { font-size: 12.5px; }
@@ -217,12 +216,10 @@ mark { background: #F8DDE1; color: inherit; }
 
   <section class="stage">
     <div class="find">
-      <input type="text" id="q" placeholder="搜索全部记录：摘要、金额、日期、户名、表名…（空格隔开可同时搜多个）" autocomplete="off" disabled>
+      <input type="text" id="q" placeholder="搜摘要、户名、表名…" title="空格隔开可同时搜多个" autocomplete="off" disabled>
+      <div class="amt"><input type="text" id="amin" inputmode="decimal" placeholder="最低金额" autocomplete="off" disabled>—<input type="text" id="amax" inputmode="decimal" placeholder="最高金额" autocomplete="off" disabled></div>
+      <span id="fseg"></span>
       <button id="q-x" hidden>清空</button>
-    </div>
-    <div class="cond">
-      <div>金额<input type="text" id="amin" inputmode="decimal" placeholder="最低" autocomplete="off" disabled>—<input type="text" id="amax" inputmode="decimal" placeholder="最高" autocomplete="off" disabled></div>
-      <div>日期<span id="fseg"></span></div>
     </div>
     <div id="found" hidden>
       <div id="found-sum"></div>
